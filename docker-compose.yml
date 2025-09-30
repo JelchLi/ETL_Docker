@@ -1,0 +1,58 @@
+# Docker compose para la creacion de todos los contenedores utilizados para la orquestacion 
+# por Airflow del reentrenamiento de los modelos de machine learning
+
+# ETL Medallion
+services:
+  # Codigo que realiza la extraccion desde PI Web API hasta la base de datos de bronce (en este caso es local)
+  etl_bronze:
+    image: jelch159/etl:test # Imagen subida a DockerHub que contiene el codigo de extraccion
+    container_name: etl_bronze
+    env_file:
+      - ./.env
+    volumes:
+      - ./data:/capa_bronze/data
+    command: python3 -c "print('extrayendo datos... (mentira)')" #python main.py 
+
+  etl_silver:
+    image: jelch159/etl_silver:latest # Imagen subida a DockerHub que contiene el codigo de transformacion
+    container_name: etl_silver
+    env_file:
+      - ./.env
+    volumes:
+      - ./data:/data
+    working_dir: /app/capa_silver # Directorio de trabajo dentro del contenedor
+    command: python main.py #python3 -c "print('transformando datos... (mentira)')" #python main.py
+    
+
+  # Base de datos silver, donde se almacenan los datos transformados
+  db_silver:
+    image: postgres:13
+    container_name: df_silver
+    ports:
+      - "5433:5432"
+    environment: # Variables de entorno para la base de datos definidos en el archivo .env
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME_SILVER}
+    volumes:
+      - vol_db_plata:/var/lib/postgresql/data # Se utiliza un volumen para que los datos persistan
+
+  # Base de datos gold, donde se almacenan los datos finales, listos para ser utilizados por los modelos de machine learning
+  db_gold:
+    image: postgres:13
+    container_name: df_gold
+    ports:
+      - "5434:5432"
+    environment: # Variables de entorno para la base de datos definidos en el archivo .env
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME_GOLD}
+    volumes:
+      - vol_db_oro:/var/lib/postgresql/data # Se utiliza un volumen para que los datos persistan
+
+# Volumenes para las bases de datos
+  # Se crean para que los datos persistan incluso si los contenedores son eliminados
+  # y se puedan reutilizar en futuras ejecuciones de los contenedores
+volumes:
+    vol_db_plata:
+    vol_db_oro:
